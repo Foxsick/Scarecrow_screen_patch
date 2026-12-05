@@ -1,0 +1,7 @@
+/build/
+/dist/
+/analysis/*.json
+/analysis/*.asm
+*.log
+/.idea/
+/cmake-build-*/
