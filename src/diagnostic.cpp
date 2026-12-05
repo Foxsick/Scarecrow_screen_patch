@@ -52,7 +52,7 @@ FARPROC resolve(const char* name) {
             sibling(configPath, L"ScarecrowScreenPatch.ini")) {
             Line line;
             SYSTEMTIME time; GetLocalTime(&time);
-            line.text("ScarecrowScreenPatch prototype 0.6 | PID="); line.number(GetCurrentProcessId());
+            line.text("ScarecrowScreenPatch prototype 0.7 | PID="); line.number(GetCurrentProcessId());
             line.text(" | date="); line.number(time.year); line.text("-"); line.number(time.month);
             line.text("-"); line.number(time.day); line.text(" "); line.number(time.hour);
             line.text(":"); line.number(time.minute); line.text(":"); line.number(time.second);

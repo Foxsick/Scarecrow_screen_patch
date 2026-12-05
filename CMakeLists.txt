@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ScarecrowScreenPatch VERSION 0.6.0 LANGUAGES CXX ASM)
+project(ScarecrowScreenPatch VERSION 0.7.0 LANGUAGES CXX ASM)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "ScarecrowScreenPatch requires a Windows x64 toolchain")
@@ -9,7 +9,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_library(ScarecrowScreenPatch SHARED src/diagnostic.cpp src/camera_diagnostics.cpp
-    src/ultrawide.cpp src/ultrawide.hpp src/ultrawide_math.hpp src/create_event_hook.hpp src/runner_value.hpp
+    src/ultrawide.cpp src/ultrawide.hpp src/ultrawide_math.hpp src/create_event_hook.hpp src/runner_value.hpp src/lighting_math.hpp
     src/camera_diagnostics.hpp src/camera_reader.hpp src/win32_min.hpp src/version_thunks.S src/version.def)
 target_compile_features(ScarecrowScreenPatch PRIVATE cxx_std_17)
 target_compile_options(ScarecrowScreenPatch PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>")

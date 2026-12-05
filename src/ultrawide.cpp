@@ -3,6 +3,7 @@
 #include "camera_reader.hpp"
 #include "create_event_hook.hpp"
 #include "runner_value.hpp"
+#include "lighting_math.hpp"
 
 namespace {
 using Address = CameraDiagnostics::Address;
@@ -15,7 +16,8 @@ using Lookup = void*(*)(void*, int);
 Address base;
 unsigned targetWidth, targetHeight;
 CameraLog output;
-CreateEventHook night, day, render;
+CreateEventHook night, day, render, aura;
+bool fixLightMask;
 
 bool read(Address address, void* target, unsigned long long size) {
     unsigned long long done;
@@ -32,7 +34,7 @@ void notice(unsigned flag, const char* message) {
     static unsigned seen;
     if (!(seen & flag)) { seen |= flag; output(message); }
 }
-enum class SizeReport { Camera, RenderTarget, Surface };
+enum class SizeReport { Camera, RenderTarget, Surface, AuraSurface };
 void logSize(int id, unsigned before, unsigned after, unsigned height, unsigned portBefore, unsigned portAfter,
              SizeReport report = SizeReport::Camera) {
     char buffer[256]; unsigned n = 0;
@@ -44,9 +46,12 @@ void logSize(int id, unsigned before, unsigned after, unsigned height, unsigned 
     };
     if (report == SizeReport::Camera) {
         text("ULTRAWIDE camera="); number(static_cast<unsigned>(id)); text(" view=");
-    } else text(report == SizeReport::RenderTarget ? "ULTRAWIDE render target=" : "ULTRAWIDE application_surface=");
+    } else text(report == SizeReport::RenderTarget ? "ULTRAWIDE render target=" :
+        report == SizeReport::AuraSurface ? "ULTRAWIDE aura_surface=" : "ULTRAWIDE application_surface=");
     number(before); text("x"); number(height);
-    if (report != SizeReport::Surface) { text(" -> "); number(after); text("x"); number(height); }
+    if (report != SizeReport::Surface && report != SizeReport::AuraSurface) {
+        text(" -> "); number(after); text("x"); number(height);
+    }
     if (report == SizeReport::Camera) {
         text(" | viewport_width="); number(portBefore); text(" -> "); number(portAfter);
         text(" | Step update verified");
@@ -208,6 +213,64 @@ Value* renderTarget(void* self, void* other, Value* result, int argc, Value** ar
     }
     return returned;
 }
+bool instanceNumber(void* self, Address slot, double& out) {
+    int id;
+    if (!self || !read(base + slot, &id, sizeof(id)) || id < 0) return false;
+    // Same vtable+8 reads as those used in aura_gpu_update for the instance fields.
+    using GetMember = Value*(*)(void*, int);
+    Value* member = reinterpret_cast<GetMember>(base + 0x109230)(self, id);
+    Value copy;
+    return member && read(reinterpret_cast<Address>(member), &copy, sizeof(copy)) && numeric(copy,out);
+}
+void prepareLightMask(void* self, void* other) {
+    if (!fixLightMask) return;
+    notice(2048, "ULTRAWIDE aura update reached | light mask sizing enabled");
+    double viewIndex, surfaceId;
+    // aura_view=-1 is whole-room mode, which must retain its own surface dimensions.
+    if (!instanceNumber(self,0x410BA68,viewIndex) || !instanceNumber(self,0x410BB78,surfaceId)) {
+        notice(4096, "ULTRAWIDE Aura instance fields unavailable"); return;
+    }
+    if (viewIndex != 0) {
+        notice(8192, "ULTRAWIDE Aura whole-room or other-view mode retained"); return;
+    }
+    if (!(surfaceId >= 0 && surfaceId < 2147483647)) return;
+    Value idValue = builtinVariable(self,0x4109C98,0);
+    double cameraId;
+    if (!numeric(idValue,cameraId) || !(cameraId > 0 && cameraId < 2147483647)) return;
+    auto camera = reinterpret_cast<Lookup>(base + 0x302A940)(
+        reinterpret_cast<void*>(base + CameraDiagnostics::managerRva), static_cast<int>(cameraId));
+    CameraDiagnostics::View view;
+    if (!camera || !read(reinterpret_cast<Address>(camera)+0x188,&view,sizeof(view)) ||
+        !CameraDiagnostics::valid(view)) return;
+    Value surface(surfaceId);
+    double exists, width, height;
+    if (!surfaceNumber(self,other,0x4108DA8,surface,exists) || exists <= 0 ||
+        !surfaceNumber(self,other,0x4108DB8,surface,width) ||
+        !surfaceNumber(self,other,0x4108C28,surface,height)) return;
+    Ultrawide::MaskSize required;
+    if (!Ultrawide::expandedAuraMask(view.width,view.height,width,height,targetWidth,targetHeight,required)) return;
+    static unsigned failures;
+    if (failures >= 5) return;
+    logSize(0,static_cast<unsigned>(width),0,static_cast<unsigned>(height),0,0,SizeReport::AuraSurface);
+    int resizeId;
+    if (!read(base+0x4109028,&resizeId,sizeof(resizeId))) return;
+    Value newWidth(required.width), newHeight(required.height), result(0,0,5);
+    Value* args[] = {&surface,&newWidth,&newHeight};
+    reinterpret_cast<DynamicCall>(base+0x2F23270)(self,other,&result,3,resizeId,args);
+    reinterpret_cast<ClearValue>(base+0x109310)(&result);
+    double actualWidth, actualHeight;
+    if (!surfaceNumber(self,other,0x4108DB8,surface,actualWidth) ||
+        !surfaceNumber(self,other,0x4108C28,surface,actualHeight) ||
+        actualWidth != required.width || actualHeight != required.height) {
+        ++failures; output("ULTRAWIDE aura mask resize verification FAILED"); return;
+    }
+    logSize(0,static_cast<unsigned>(actualWidth),0,static_cast<unsigned>(actualHeight),0,0,SizeReport::AuraSurface);
+    output("ULTRAWIDE aura mask resized and verified before original light rendering");
+}
+Value* auraUpdate(void* self, void* other, Value* result, int argc, Value** argv) {
+    prepareLightMask(self,other);
+    return reinterpret_cast<Script>(aura.original())(self,other,result,argc,argv);
+}
 }
 void InstallUltrawide(Address imageBase, const wchar_t* config, CameraLog log) {
     base = imageBase; output = log;
@@ -215,12 +278,14 @@ void InstallUltrawide(Address imageBase, const wchar_t* config, CameraLog log) {
     if (!CameraDiagnostics::knownBuild(read, base)) { output("ULTRAWIDE disabled: EXE profile mismatch"); return; }
     targetWidth = GetPrivateProfileIntW(L"Display", L"Width", 3440, config);
     targetHeight = GetPrivateProfileIntW(L"Display", L"Height", 1440, config);
+    fixLightMask = GetPrivateProfileIntW(L"Display", L"FixLightMask", 1, config) != 0;
     if (!Ultrawide::widthFor(384, 216, targetWidth, targetHeight)) {
         output("ULTRAWIDE disabled: target must have an aspect ratio between 1.85 and 3.0"); return;
     }
     auto nightCode = reinterpret_cast<unsigned char*>(base + 0x2986A00);
     auto dayCode = reinterpret_cast<unsigned char*>(base + 0x29DFBE0);
     auto renderCode = reinterpret_cast<unsigned char*>(base + 0x1E7AC50);
+    auto auraCode = reinterpret_cast<unsigned char*>(base + 0x170D00);
     if (!CreateEventHook::matches(nightCode, CreateEventHook::Prologue::NightStep) ||
         !CreateEventHook::matches(dayCode, CreateEventHook::Prologue::DayStep) ||
         !CreateEventHook::matches(renderCode, CreateEventHook::Prologue::RenderTarget)) {
@@ -239,5 +304,9 @@ void InstallUltrawide(Address imageBase, const wchar_t* config, CameraLog log) {
         output(restoredDay && restoredNight ? "ULTRAWIDE disabled: render hook failed; rollback complete" :
             "ULTRAWIDE partial install: render hook failed; rollback incomplete"); return;
     }
-    output("ULTRAWIDE Step and render target hooks installed | camera, surface size and viewport aspect correction");
+    if (!CreateEventHook::matches(auraCode,CreateEventHook::Prologue::AuraUpdate) ||
+        !aura.install(auraCode,reinterpret_cast<void*>(auraUpdate),CreateEventHook::Prologue::AuraUpdate)) {
+        output("ULTRAWIDE screen hooks active; optional Aura hook installation FAILED"); return;
+    }
+    output("ULTRAWIDE Step, render target and Aura hooks installed | light mask size follows wide camera");
 }

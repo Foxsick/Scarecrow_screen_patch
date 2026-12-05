@@ -1,11 +1,13 @@
 #include "create_event_hook.hpp"
 #include "ultrawide_math.hpp"
+#include "lighting_math.hpp"
 #include <cstdio>
 
 extern "C" long long HookFixture(long long, long long);
 extern "C" long long NightStepFixture(long long, long long);
 extern "C" long long DayStepFixture(long long, long long);
 extern "C" long long RenderTargetFixture(long long, long long, long long, long long, long long);
+extern "C" long long AuraUpdateFixture(long long, long long, long long, long long, long long);
 using Fixture = long long(*)(long long, long long);
 using ScriptFixture = long long(*)(long long, long long, long long, long long, long long);
 CreateEventHook hook;
@@ -32,6 +34,10 @@ int main() {
         !hook.install(reinterpret_cast<void*>(RenderTargetFixture), reinterpret_cast<void*>(scriptReplacement),
             CreateEventHook::Prologue::RenderTarget)) return 7;
     if (RenderTargetFixture(1,2,3,4,5) != 45 || !hook.remove() || RenderTargetFixture(1,2,3,4,5) != 15) return 8;
+    if (AuraUpdateFixture(1,2,3,4,5) != 15 ||
+        !hook.install(reinterpret_cast<void*>(AuraUpdateFixture), reinterpret_cast<void*>(scriptReplacement),
+            CreateEventHook::Prologue::AuraUpdate)) return 9;
+    if (AuraUpdateFixture(1,2,3,4,5) != 45 || !hook.remove() || AuraUpdateFixture(1,2,3,4,5) != 15) return 10;
     if (Ultrawide::widthFor(383,216,3440,1440) != 516 ||
         Ultrawide::widthFor(384,216,2560,1080) != 512 ||
         Ultrawide::widthFor(320,180,3440,1440) != 430 ||
@@ -43,5 +49,14 @@ int main() {
         Ultrawide::renderWidthFor(1920,1080,3440,1440) != 2580 ||
         Ultrawide::renderWidthFor(3096,1296,3440,1440) != 0 ||
         Ultrawide::renderWidthFor(16384,9216,3440,1440) != 0) return 6;
-    std::puts("PASS: event and script detours, stack arguments, trampolines, rollback, camera and render dimensions");
+    Ultrawide::MaskSize mask;
+    if (!Ultrawide::expandedAuraMask(860,360,790,510,3440,1440,mask) || mask.width!=1010 || mask.height!=510) return 11;
+    if (!Ultrawide::expandedAuraMask(516,216,533,366,3440,1440,mask) || mask.width!=666 || mask.height!=366) return 12;
+    if (Ultrawide::expandedAuraMask(860,360,1010,510,3440,1440,mask) ||
+        Ultrawide::expandedAuraMask(640,360,790,510,3440,1440,mask) ||
+        Ultrawide::expandedAuraMask(0,360,790,510,3440,1440,mask) ||
+        Ultrawide::expandedAuraMask(860,360,0,510,3440,1440,mask)) return 13;
+    if (!Ultrawide::expandedAuraMask(860,360,1100,500,3440,1440,mask) || mask.width!=1100 || mask.height!=510) return 14;
+    if (!Ultrawide::expandedAuraMask(860.125f,360,790,510,3440,1440,mask) || mask.width!=1011) return 15;
+    std::puts("PASS: 16/20-byte detours, script stack arguments, rollback, camera/render sizing, padded light masks");
 }

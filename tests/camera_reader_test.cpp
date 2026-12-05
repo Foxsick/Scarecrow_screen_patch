@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
         require(bool(input.read(reinterpret_cast<char*>(peFile.data()), fileSize)), "read game file");
         require(peFile.size() > 0x4000000, "expected game file size");
         require(knownBuild(readFileImage, 0x140000000ULL), "profile matches actual EXE");
-        unsigned char prologue[16];
+        unsigned char prologue[20];
         require(readFileImage(0x142982010ULL, prologue, 16) && CreateEventHook::matches(prologue), "actual Camera Create prologue");
         require(readFileImage(0x1429DD610ULL, prologue, 16) && CreateEventHook::matches(prologue), "actual DayCamera Create prologue");
         require(readFileImage(0x142986A00ULL, prologue, 16) &&
@@ -130,6 +130,8 @@ int main(int argc, char** argv) {
             CreateEventHook::matches(prologue, CreateEventHook::Prologue::DayStep), "actual DayCamera Step prologue");
         require(readFileImage(0x141E7AC50ULL, prologue, 16) &&
             CreateEventHook::matches(prologue, CreateEventHook::Prologue::RenderTarget), "actual NightResTarget prologue");
+        require(readFileImage(0x140170D00ULL, prologue, 20) &&
+            CreateEventHook::matches(prologue, CreateEventHook::Prologue::AuraUpdate), "actual Aura GPU update prologue");
         peFile[0] = 0;
         require(!knownBuild(readFileImage, 0x140000000ULL), "modified PE rejected");
     }
