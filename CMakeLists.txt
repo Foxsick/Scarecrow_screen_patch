@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ScarecrowScreenPatch VERSION 0.7.0 LANGUAGES CXX ASM)
+project(ScarecrowScreenPatch VERSION 0.8.0 LANGUAGES CXX ASM)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "ScarecrowScreenPatch requires a Windows x64 toolchain")

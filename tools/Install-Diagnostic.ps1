@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $game = (Resolve-Path -LiteralPath $GameDirectory).Path
 $exe = Join-Path $game 'ScarecrowRun.exe'
-$expected = '37D2797722FA093021313DD9344D4F64B22289F9CCEBA3643727F031022E0D44'
+$expected = '8660497D48B845D6CF9930AFF38ED90A0B552B0298570A4E24F6D0673B2B8F20'
 if (!(Test-Path -LiteralPath $exe) -or (Get-FileHash -LiteralPath $exe).Hash -ne $expected) {
     throw 'This diagnostic was inspected for a different ScarecrowRun.exe. Re-analyze before installing.'
 }

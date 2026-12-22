@@ -3,7 +3,7 @@
 namespace CameraDiagnostics {
 using Address = unsigned long long;
 using ReadMemory = bool(*)(Address, void*, unsigned long long);
-constexpr Address managerRva = 0x41CBEB8;
+constexpr Address managerRva = 0x433EF08;
 constexpr unsigned maxCameras = 64;
 
 struct Manager {
@@ -66,16 +66,16 @@ inline bool knownBuild(ReadMemory read, Address base) {
     unsigned short machine;
     if (!read(base + pe, &signature, 4) || signature != 0x4550 ||
         !read(base + pe + 4, &machine, 2) || machine != 0x8664 ||
-        !read(base + pe + 8, &stamp, 4) || stamp != 0x6B0608B5 ||
-        !read(base + pe + 80, &imageSize, 4) || imageSize != 0x04718000) return false;
+        !read(base + pe + 8, &stamp, 4) || stamp != 0x6B226040 ||
+        !read(base + pe + 80, &imageSize, 4) || imageSize != 0x04897000) return false;
     const unsigned char expected[] = {0x48,0x8D,0x15,0xC3,0xE7,0xFF,0xFF,0x41,
-        0xB8,0x03,0,0,0,0x48,0x8D,0x0D,0xFE,0x93,0x87,0,0xE8,0xA1,0x2F,0xFF};
+        0xB8,0x03,0,0,0,0x48,0x8D,0x0D,0x8E,0xF8,0x89,0,0xE8,0xA1,0x2F,0xFF};
     unsigned char actual[sizeof(expected)];
-    if (!read(base + 0x302BA56, actual, sizeof(actual))) return false;
+    if (!read(base + 0x31423C6, actual, sizeof(actual))) return false;
     for (unsigned i = 0; i < sizeof(expected); ++i) if (actual[i] != expected[i]) return false;
     const unsigned char lookup[] = {0x4C,0x63,0x49,0x28,0x4C,0x8B,0xD1,0x41,
         0x83,0xF9,0xFF,0x74,0x15,0x48,0x8B,0x41,0x10,0x4A,0x8B,0x04,0xC8,0x48,0x85,0xC0};
-    if (!read(base + 0x302A940, actual, sizeof(actual))) return false;
+    if (!read(base + 0x31412B0, actual, sizeof(actual))) return false;
     for (unsigned i = 0; i < sizeof(lookup); ++i) if (actual[i] != lookup[i]) return false;
     return true;
 }
