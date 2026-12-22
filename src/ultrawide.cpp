@@ -126,6 +126,27 @@ void prepare(void* self, void* other) {
         static_cast<unsigned>(view.height), static_cast<unsigned>(oldPortWidth), static_cast<unsigned>(actualPortWidth));
 }
 void traceSurface(void* self, void* other);
+void clampDayRightEdge(void* self, void* other) {
+    Value cameraId = builtinVariable(self, 0x42772D8, 0);
+    Value roomWidth = builtinVariable(self, 0x4277318, (-2147483647 - 1));
+    double id, room;
+    if (!numeric(cameraId, id) || !(id > 0 && id < 2147483647) ||
+        !numeric(roomWidth, room) || !(room > 0 && room <= 10000000)) return;
+    auto camera = reinterpret_cast<Lookup>(base + 0x31412B0)(
+        reinterpret_cast<void*>(base + CameraDiagnostics::managerRva), static_cast<int>(id));
+    CameraDiagnostics::View view;
+    if (!camera || !read(reinterpret_cast<Address>(camera) + 0x188, &view, sizeof(view)) ||
+        !CameraDiagnostics::valid(view) || view.height > 360 || view.width > 960) return;
+    const double aspect = view.width / view.height;
+    const double target = static_cast<double>(targetWidth) / targetHeight;
+    if (aspect < target - 0.01 || aspect > target + 0.01 || room < view.width) return;
+    const double rightLimit = room - view.width;
+    if (view.x <= rightLimit) return;
+    Value result{0, 0, 0};
+    Value args[] = {{id,0,0}, {rightLimit,0,0}, {view.y,0,0}};
+    reinterpret_cast<Builtin>(base + 0x3140AF0)(&result, self, other, 3, args);
+    notice(16384, "ULTRAWIDE day camera constrained to right room edge");
+}
 void nightStep(void* self, void* other) {
     notice(64, "ULTRAWIDE night Step reached");
     prepare(self, other); reinterpret_cast<Event>(night.original())(self, other); prepare(self, other);
@@ -134,6 +155,7 @@ void nightStep(void* self, void* other) {
 void dayStep(void* self, void* other) {
     notice(128, "ULTRAWIDE day Step reached");
     prepare(self, other); reinterpret_cast<Event>(day.original())(self, other); prepare(self, other);
+    clampDayRightEdge(self, other);
     traceSurface(self, other);
 }
 bool pixelWorld(void* self) {
